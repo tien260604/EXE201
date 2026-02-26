@@ -1,0 +1,256 @@
+﻿@model Agriculture_Analyst.Models.ViewModel.DiaryIndexViewModel
+@using Agriculture_Analyst.Models
+
+<link rel="stylesheet" href="~/css/style/diary.css" asp-append-version="true" />
+
+
+<h2 class="mb-3">📘 Nhật ký cây trồng</h2>
+<button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#startGuideModal">
+    Khởi đầu
+</button>
+
+<button class="btn btn-info" data-bs-toggle="modal" data-bs-target="#vietgapModal">
+    Thông tin VietGAP
+</button>
+<div class="diary-layout">
+
+    <!-- ================= LEFT: THÔNG TIN CÂY ================= -->
+    <div class="plant-info">
+        <h4>@Model.Plant.PlantName</h4>
+        <p><strong>Loại:</strong> @Model.Plant.PlantType</p>
+        <p><strong>Diện tích:</strong> @Model.Plant.Area m²</p>
+        <p><strong>Bắt đầu:</strong> @Model.Plant.StartDate?.ToString("dd/MM/yyyy")</p>
+        <p><strong>Trạng thái:</strong> @Model.Plant.Status</p>
+
+        <!-- CHỌN NGÀY -->
+        <form method="get" asp-action="Index">
+            <input type="hidden" name="plantId" value="@Model.Plant.PlantId" />
+            <input type="date"
+                   name="date"
+                   value="@Model.SelectedDate.ToString("yyyy-MM-dd")"
+                   class="form-control mt-2"
+                   onchange="this.form.submit()" />
+        </form>
+        
+    </div>
+
+    <!-- ================= RIGHT: TASK + DIARY ================= -->
+    <div class="task-section">
+
+        <!-- ===== TASK ===== -->
+        <div class="task-header">
+            <h5>📋 Nhiệm vụ trong ngày</h5>
+            <a asp-action="CreateTask"
+               asp-route-plantId="@Model.Plant.PlantId"
+               class="btn btn-primary btn-sm">
+                ➕ Thêm nhiệm vụ
+            </a>
+        </div>
+
+        @if (!Model.Tasks.Any())
+        {
+            <div class="empty-box">Không có nhiệm vụ cho ngày này</div>
+        }
+        else
+        {
+            foreach (var t in Model.Tasks)
+            {
+                <div class="task-card @(t.IsCompleted ? "done" : "")">
+                    <div class="task-title">@t.Title</div>
+                    <div class="task-note">@t.Note</div>
+
+                    <div class="task-actions">
+                        @if (!t.IsCompleted)
+                        {
+                            <form asp-action="CompleteTask" method="post">
+                                <input type="hidden" name="taskId" value="@t.TaskId" />
+                                <button class="btn btn-success btn-sm">
+                                    ✔ Hoàn thành
+                                </button>
+                            </form>
+                        }
+
+                        <form asp-action="DeleteTask" method="post"
+                              onsubmit="return confirm('Xóa nhiệm vụ này?')">
+                            <input type="hidden" name="taskId" value="@t.TaskId" />
+                            <button class="btn btn-danger btn-sm">
+                                🗑
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            }
+        }
+
+        <hr />
+
+        <!-- ===== DIARY ===== -->
+        <h5>📝 Nhật ký ngày @Model.SelectedDate.ToString("dd/MM/yyyy")</h5>
+
+        @if (!Model.DiaryEntries.Any())
+        {
+            <div class="empty-box">
+                Chưa có nhật ký cho ngày này
+            </div>
+        }
+        else
+        {
+            foreach (var d in Model.DiaryEntries)
+            {
+                <div class="diary-card">
+                    <div class="diary-date">
+                        📅 @d.EntryDate?.ToString("dd/MM/yyyy")
+                    </div>
+                    <div class="diary-content">
+                        @d.Description
+                    </div>
+                </div>
+            }
+        }
+
+    </div>
+    @* Guide *@
+    <div class="modal fade" id="startGuideModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+
+                <div class="modal-header">
+                    <h5 class="modal-title" id="guideTitle"></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body">
+                    <h6 id="checklistTitle"></h6>
+                    <ul id="checklist"></ul>
+
+                    <hr>
+
+                    <h6 id="tasksTitle"></h6>
+                    <ul id="tasks"></ul>
+                </div>
+
+                <div class="modal-footer">
+                    
+                    <button class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                </div>
+
+            </div>
+        </div>
+    </div>
+    @* VietGap Modal *@
+    <div class="modal fade" id="vietgapModal" tabindex="-1" aria-labelledby="vietgapTitle" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content shadow">
+
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title" id="vietgapTitle">
+                        Tiêu chuẩn VietGAP cho khóm
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body" id="vietgapContent">
+                    <!-- Nội dung sẽ render bằng JS -->
+                </div>
+
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" data-bs-dismiss="modal">
+                        Đóng
+                    </button>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+</div>
+<script>
+    let guidelineCache = null;
+
+    // Lấy dữ liệu JSON (cache lại)
+    async function getGuidelines() {
+        if (guidelineCache) return guidelineCache;
+
+        const res = await fetch("/data/guidelines.json");
+        if (!res.ok) throw new Error("Không load được guidelines.json");
+
+        guidelineCache = await res.json();
+        return guidelineCache;
+    }
+
+    // Render list đơn giản
+    function renderList(containerId, items) {
+        const container = document.getElementById(containerId);
+        container.innerHTML = "";
+
+        const frag = document.createDocumentFragment();
+
+        items.forEach(item => {
+            const li = document.createElement("li");
+            li.textContent = item;
+            frag.appendChild(li);
+        });
+
+        container.appendChild(frag);
+    }
+
+    // ===== Guide =====
+    async function loadStartGuide() {
+        try {
+            const data = await getGuidelines();
+
+            document.getElementById("guideTitle").textContent = data.title;
+            document.getElementById("checklistTitle").textContent = data.checklistTitle;
+            document.getElementById("tasksTitle").textContent = data.tasksTitle;
+
+            renderList("checklist", data.checklist);
+            renderList("tasks", data.tasks);
+
+        } catch (err) {
+            console.error("Guide load lỗi:", err);
+        }
+    }
+
+    // ===== VietGAP =====
+    async function loadVietGap() {
+        try {
+            const data = await getGuidelines();
+            const vietgap = data.vietgap;
+
+            document.getElementById("vietgapTitle").textContent = vietgap.title;
+
+            const container = document.getElementById("vietgapContent");
+            container.innerHTML = "";
+
+            const frag = document.createDocumentFragment();
+
+            vietgap.sections.forEach(section => {
+                const title = document.createElement("h6");
+                title.textContent = section.name;
+
+                const ul = document.createElement("ul");
+
+                section.items.forEach(item => {
+                    const li = document.createElement("li");
+                    li.textContent = item;
+                    ul.appendChild(li);
+                });
+
+                frag.appendChild(title);
+                frag.appendChild(ul);
+            });
+
+            container.appendChild(frag);
+
+        } catch (err) {
+            console.error("VietGAP load lỗi:", err);
+        }
+    }
+
+    // Event modal
+    document.getElementById("startGuideModal")
+        .addEventListener("show.bs.modal", loadStartGuide);
+
+    document.getElementById("vietgapModal")
+        .addEventListener("show.bs.modal", loadVietGap);
+</script>
